@@ -1,0 +1,17 @@
+{
+  "name": "edu-crm",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c blue,green \"npm run dev -w @edu-crm/api\" \"npm run dev -w @edu-crm/web\"",
+    "build": "npm run build -w @edu-crm/shared && npm run build -w @edu-crm/api && npm run build -w @edu-crm/web",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "db:generate": "npm run db:generate -w @edu-crm/api",
+    "db:migrate": "npm run db:migrate -w @edu-crm/api",
+    "db:seed": "npm run db:seed -w @edu-crm/api"
+  },
+  "devDependencies": { "concurrently": "^9.2.1", "typescript": "^5.9.3" }
+}

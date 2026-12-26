@@ -1,0 +1,316 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleName {
+  SUPERADMIN
+  ADMIN
+  TEACHER
+}
+enum Language {
+  UZ
+  RU
+  EN
+}
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+}
+enum Weekday {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
+model Role {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      RoleName @unique
+  users     User[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model User {
+  id            String   @id @default(uuid()) @db.Uuid
+  username      String   @unique @db.VarChar(100)
+  passwordHash  String
+  firstName     String   @db.VarChar(100)
+  lastName      String   @db.VarChar(100)
+  phone         String?  @db.VarChar(30)
+  isActive      Boolean  @default(true)
+  isDemo        Boolean  @default(false)
+  preferredLanguage Language @default(UZ)
+  roleId        String   @db.Uuid
+  role          Role     @relation(fields: [roleId], references: [id])
+  teacher       Teacher?
+  adminBranches AdminBranch[]
+  notifications Notification[]
+  attendanceAuditLogs AttendanceAuditLog[] @relation("AuditActor")
+  markedAttendances Attendance[] @relation("AttendanceMarker")
+  settingsUpdates SystemSetting[]
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  deletedAt     DateTime?
+
+  @@index([roleId, isActive])
+  @@index([isDemo, isActive])
+}
+
+model Branch {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @unique @db.VarChar(120)
+  isActive  Boolean  @default(true)
+  admins    AdminBranch[]
+  groups    StudentGroup[]
+  students  Student[]
+  schedules Schedule[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+}
+
+model AdminBranch {
+  userId    String   @db.Uuid
+  branchId  String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, branchId])
+  @@index([branchId])
+}
+
+model Teacher {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  groups    StudentGroup[]
+  schedules Schedule[]
+  specialties TeacherCourse[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Course {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique @db.VarChar(150)
+  description String?
+  isActive    Boolean  @default(true)
+  groups      StudentGroup[]
+  schedules   Schedule[]
+  specialties TeacherCourse[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+}
+
+model TeacherCourse {
+  teacherId String @db.Uuid
+  courseId  String @db.Uuid
+  teacher   Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  course    Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@id([teacherId, courseId])
+}
+
+model StudentGroup {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @db.VarChar(120)
+  branchId    String   @db.Uuid
+  courseId    String   @db.Uuid
+  teacherId   String   @db.Uuid
+  branch      Branch   @relation(fields: [branchId], references: [id])
+  course      Course   @relation(fields: [courseId], references: [id])
+  teacher     Teacher  @relation(fields: [teacherId], references: [id])
+  memberships GroupStudent[]
+  schedules   Schedule[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+  isActive    Boolean  @default(true)
+  isDemo      Boolean  @default(false)
+
+  @@unique([branchId, name])
+  @@index([teacherId, isActive])
+  @@index([branchId, courseId])
+  @@index([isDemo, isActive])
+}
+
+model Student {
+  id          String   @id @default(uuid()) @db.Uuid
+  firstName   String   @db.VarChar(100)
+  lastName    String   @db.VarChar(100)
+  phone       String?  @db.VarChar(30)
+  parentPhone String?  @db.VarChar(30)
+  branchId    String   @db.Uuid
+  branch      Branch   @relation(fields: [branchId], references: [id])
+  memberships GroupStudent[]
+  registeredAt DateTime @default(now())
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+  attendance  Attendance[]
+  auditLogs   AttendanceAuditLog[]
+  credential  StudentCredential?
+  notifications StudentNotification[]
+  isDemo      Boolean @default(false)
+  preferredLanguage Language @default(UZ)
+
+  @@index([branchId, isActive])
+}
+
+model StudentCredential {
+  id           String   @id @default(uuid()) @db.Uuid
+  studentId    String   @unique @db.Uuid
+  username     String   @unique @db.VarChar(100)
+  passwordHash String
+  isActive     Boolean  @default(true)
+  isDemo       Boolean  @default(false)
+  student      Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([isDemo, isActive])
+}
+
+model StudentNotification {
+  id        String   @id @default(uuid()) @db.Uuid
+  studentId String   @db.Uuid
+  type      String   @db.VarChar(60)
+  title     String   @db.VarChar(200)
+  body      String   @db.VarChar(1000)
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, readAt, createdAt])
+}
+
+model GroupStudent {
+  id        String   @id @default(uuid()) @db.Uuid
+  groupId   String   @db.Uuid
+  studentId String   @db.Uuid
+  group     StudentGroup @relation(fields: [groupId], references: [id])
+  student   Student  @relation(fields: [studentId], references: [id])
+  joinedAt  DateTime @default(now())
+  leftAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([groupId, leftAt])
+  @@index([studentId, joinedAt, leftAt])
+}
+
+model Schedule {
+  id        String   @id @default(uuid()) @db.Uuid
+  branchId  String   @db.Uuid
+  teacherId String   @db.Uuid
+  groupId   String   @db.Uuid
+  courseId  String   @db.Uuid
+  weekday   Weekday
+  startTime String   @db.VarChar(5)
+  endTime   String   @db.VarChar(5)
+  isActive  Boolean  @default(true)
+  branch    Branch   @relation(fields: [branchId], references: [id])
+  teacher   Teacher  @relation(fields: [teacherId], references: [id])
+  group     StudentGroup @relation(fields: [groupId], references: [id])
+  course    Course   @relation(fields: [courseId], references: [id])
+  occurrences LessonOccurrence[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+
+  @@index([teacherId, weekday, isActive])
+  @@index([branchId, weekday, isActive])
+}
+
+model LessonOccurrence {
+  id              String   @id @default(uuid()) @db.Uuid
+  scheduleId      String   @db.Uuid
+  schedule        Schedule @relation(fields: [scheduleId], references: [id])
+  lessonDate      DateTime @db.Date
+  startsAt        DateTime
+  endsAt          DateTime
+  groupId         String   @db.Uuid
+  groupName       String   @db.VarChar(120)
+  branchId        String   @db.Uuid
+  branchName      String   @db.VarChar(120)
+  teacherId       String   @db.Uuid
+  courseId        String   @db.Uuid
+  isLocked        Boolean  @default(false)
+  attendance      Attendance[]
+  createdAt       DateTime @default(now())
+
+  @@unique([scheduleId, lessonDate])
+  @@index([lessonDate, branchId])
+  @@index([teacherId, lessonDate])
+  @@index([groupId, lessonDate])
+}
+
+model Attendance {
+  id                 String           @id @default(uuid()) @db.Uuid
+  studentId          String           @db.Uuid
+  lessonOccurrenceId String           @db.Uuid
+  status             AttendanceStatus
+  markedById         String           @db.Uuid
+  student            Student          @relation(fields: [studentId], references: [id])
+  lessonOccurrence   LessonOccurrence @relation(fields: [lessonOccurrenceId], references: [id])
+  markedBy           User             @relation("AttendanceMarker", fields: [markedById], references: [id])
+  markedAt           DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  auditLogs          AttendanceAuditLog[]
+
+  @@unique([studentId, lessonOccurrenceId])
+  @@index([lessonOccurrenceId, status])
+  @@index([studentId, updatedAt])
+}
+
+model AttendanceAuditLog {
+  id             String           @id @default(uuid()) @db.Uuid
+  actorUserId    String           @db.Uuid
+  studentId      String           @db.Uuid
+  attendanceId   String           @db.Uuid
+  lessonDate     DateTime         @db.Date
+  previousStatus AttendanceStatus
+  newStatus      AttendanceStatus
+  reason         String           @db.VarChar(1000)
+  modifiedAt     DateTime         @default(now())
+  actor          User             @relation("AuditActor", fields: [actorUserId], references: [id])
+  student        Student          @relation(fields: [studentId], references: [id])
+  attendance     Attendance       @relation(fields: [attendanceId], references: [id])
+
+  @@index([studentId, lessonDate])
+  @@index([actorUserId, modifiedAt])
+}
+
+model Notification {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  type      String   @db.VarChar(60)
+  title     String   @db.VarChar(200)
+  body      String   @db.VarChar(1000)
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+}
+
+model SystemSetting {
+  key         String   @id @db.VarChar(100)
+  value       String   @db.VarChar(100)
+  updatedById String?  @db.Uuid
+  updatedBy   User?    @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+  updatedAt   DateTime @updatedAt
+}

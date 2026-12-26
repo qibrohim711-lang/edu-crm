@@ -1,0 +1,53 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-edu_crm}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-edu_crm}
+      TZ: Asia/Tashkent
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-edu_crm} -d ${POSTGRES_DB:-edu_crm}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-edu_crm}:${POSTGRES_PASSWORD:-change_me}@db:5432/${POSTGRES_DB:-edu_crm}?schema=public
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
+    ports: ["4000:4000"]
+    depends_on:
+      db: { condition: service_healthy }
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000/api}
+    env_file: .env
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000/api}
+    ports: ["3000:3000"]
+    depends_on: [api]
+  backup:
+    image: postgres:17-alpine
+    profiles: ["backup"]
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-edu_crm}:${POSTGRES_PASSWORD:-change_me}@db:5432/${POSTGRES_DB:-edu_crm}
+    volumes:
+      - ./backups:/backups
+      - ./docker/postgres-backup.sh:/usr/local/bin/backup.sh:ro
+    command: ["sh", "-c", "while true; do /usr/local/bin/backup.sh; sleep 86400; done"]
+    depends_on:
+      db: { condition: service_healthy }
+volumes:
+  postgres_data:
